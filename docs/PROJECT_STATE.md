@@ -40,6 +40,7 @@ Key dependency chain:
 | #42 Content retrieval | complete (PR #72 merged) |
 | #43 AI gateway | complete (PR #73 merged) |
 | #44 Job analysis pipeline | complete (PR #74 merged) |
+| #45 Sponsorship classification | implemented (PR #75 open, awaiting merge) |
 
 ## Repo layout
 
@@ -67,7 +68,7 @@ docker compose up   # local stack
 
 ## Next actions
 
-1. Merge PR for #27, close it.
-2. Next eligible: #45 sponsorship classification (deps: #44 done), then #40 historical discovery, #41 availability recheck, #46 Nigeria eligibility.
+1. Merge PR #75 for #45, close the issue.
+2. Next eligible: #40 historical discovery, #41 availability recheck, #46 Nigeria eligibility (all deps on #39/#44 done).
 3. Then Epic 7 matching (#47) which needs analysis + sponsorship outputs.
 4. Then job management (#49), documents (#51/#52), applications (Epic 10).
