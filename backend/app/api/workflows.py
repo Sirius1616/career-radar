@@ -104,22 +104,42 @@ def workflow_heartbeats(
         ]
 
 
+def _updated_workflow(
+    name: str, *, cron: str | None = None, enabled: bool | None = None
+) -> WorkflowOut:
+    now = datetime.now(UTC)
+    with session_scope() as session:
+        try:
+            definition = update_workflow_definition(session, name, cron=cron, enabled=enabled)
+        except ValueError as error:
+            status = 404 if str(error) == "Workflow not found" else 400
+            raise HTTPException(status_code=status, detail=str(error)) from error
+        return _workflow_out(definition, now)
+
+
 @router.patch("/{name}", response_model=WorkflowOut)
 def update_workflow(
     name: str,
     request: WorkflowUpdate,
     _user: User = Depends(require_workflow_admin),
 ) -> WorkflowOut:
-    now = datetime.now(UTC)
-    with session_scope() as session:
-        try:
-            definition = update_workflow_definition(
-                session, name, cron=request.cron, enabled=request.enabled
-            )
-        except ValueError as error:
-            status = 404 if str(error) == "Workflow not found" else 400
-            raise HTTPException(status_code=status, detail=str(error)) from error
-        return _workflow_out(definition, now)
+    return _updated_workflow(name, cron=request.cron, enabled=request.enabled)
+
+
+@router.post("/{name}/pause", response_model=WorkflowOut)
+def pause_workflow(
+    name: str,
+    _user: User = Depends(require_workflow_admin),
+) -> WorkflowOut:
+    return _updated_workflow(name, enabled=False)
+
+
+@router.post("/{name}/resume", response_model=WorkflowOut)
+def resume_workflow(
+    name: str,
+    _user: User = Depends(require_workflow_admin),
+) -> WorkflowOut:
+    return _updated_workflow(name, enabled=True)
 
 
 @router.post("/{name}/trigger", response_model=TriggerOut)
