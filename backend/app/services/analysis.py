@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.ai import gateway
 from app.models.analysis import JobAnalysis
 from app.models.job import Job
+from app.queue import enqueue_task
 
 SALARY_PATTERN = re.compile(
     r"(?:£|\$|€)\s?\d[\d,]*(?:\.\d+)?\s?(?:k|K|000)?"
@@ -159,4 +160,12 @@ def run_job_analysis(session: Session, job: Job) -> JobAnalysis:
 def get_analysis(session: Session, job_id: str) -> JobAnalysis | None:
     return session.scalar(
         select(JobAnalysis).where(JobAnalysis.job_id == uuid.UUID(job_id))
+    )
+
+
+def enqueue_analysis(job_id: uuid.UUID) -> int:
+    return enqueue_task(
+        "analysis.run",
+        {"job_id": str(job_id)},
+        idempotency_key=f"analysis:{job_id}",
     )
