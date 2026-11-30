@@ -2,7 +2,12 @@
 
 from app.models.ai import AiCache, AiUsageLog  # noqa: F401
 from app.models.analysis import JobAnalysis  # noqa: F401
-from app.models.application import Application, ApplicationEvent  # noqa: F401
+from app.models.application import (  # noqa: F401
+    Application,
+    ApplicationEvent,
+    Submission,
+    SubmissionAuthorization,
+)
 from app.models.cv_document import CvDocument  # noqa: F401
 from app.models.employer import Employer  # noqa: F401
 from app.models.job import Job  # noqa: F401
