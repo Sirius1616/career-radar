@@ -477,3 +477,17 @@ def score_job(session: Session, job: Job, force: bool = False) -> JobMatch:
     session.add(match)
     session.flush()
     return match
+
+
+def recompute_matches_for_user(
+    session: Session, user_id: uuid.UUID, force: bool = True
+) -> int:
+    """Refresh all matches for a user.
+
+    Profile/preference writes call this inline; the worker queue introduced in
+    #56 can call the same function for large sets without changing scoring logic.
+    """
+    jobs = list(session.scalars(select(Job).where(Job.created_by == user_id)).all())
+    for job in jobs:
+        score_job(session, job, force=force)
+    return len(jobs)
