@@ -2,6 +2,7 @@
 
 from app.models.ai import AiCache, AiUsageLog  # noqa: F401
 from app.models.analysis import JobAnalysis  # noqa: F401
+from app.models.eligibility import EligibilityAssessment, EligibilityRoute  # noqa: F401
 from app.models.employer import Employer  # noqa: F401
 from app.models.job import Job  # noqa: F401
 from app.models.preferences import JobPreferences  # noqa: F401
