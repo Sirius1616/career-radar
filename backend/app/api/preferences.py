@@ -10,6 +10,7 @@ from app.api.auth import get_current_user
 from app.db import session_scope
 from app.models.preferences import JobPreferences
 from app.models.user import User
+from app.services.matching import recompute_matches_for_user
 
 router = APIRouter(prefix="/preferences", tags=["preferences"])
 
@@ -140,6 +141,7 @@ def upsert_preferences(
             session.add(prefs)
         _apply(prefs, payload)
         session.flush()
+        recompute_matches_for_user(session, user.id)
         result = _to_in(prefs).model_dump()
         result["user_id"] = str(prefs.user_id)
         return PreferencesOut.model_validate(result)
