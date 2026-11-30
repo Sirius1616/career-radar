@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     ai_capable_model: str = "claude-sonnet-4-5"
     ai_daily_budget_micro: int | None = None  # micro-USD (1e-6)
     ai_monthly_budget_micro: int | None = None
+    scheduler_poll_seconds: int = 10
+    scheduler_lease_ttl_seconds: int = 90
+    scheduler_admin_emails: str = ""
+    scheduler_submission_transport: str | None = None
 
 
 @lru_cache
