@@ -17,6 +17,7 @@ from app.api import (
     saved_jobs,
     sponsorship,
     submissions,
+    workflows,
 )
 
 api_router = APIRouter()
@@ -34,3 +35,4 @@ api_router.include_router(preferences.router)
 api_router.include_router(saved_jobs.router)
 api_router.include_router(sponsorship.router)
 api_router.include_router(submissions.router)
+api_router.include_router(workflows.router)
