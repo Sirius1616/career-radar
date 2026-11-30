@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.ai.policy import AI_SYSTEM_PROMPT
 from app.config import get_settings
 from app.db import session_scope
 from app.models.ai import AiCache, AiUsageLog
@@ -74,10 +75,13 @@ class AnthropicCaller:
             raise RuntimeError("ANTHROPIC_API_KEY is not configured")
         self._client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
 
-    def create(self, model: str, max_tokens: int, prompt: str) -> tuple[str, int, int]:
+    def create(
+        self, model: str, max_tokens: int, prompt: str, *, system: str = AI_SYSTEM_PROMPT
+    ) -> tuple[str, int, int]:
         response = self._client.messages.create(
             model=model,
             max_tokens=max_tokens,
+            system=system,
             messages=[{"role": "user", "content": prompt}],
         )
         text = "".join(
@@ -215,7 +219,9 @@ def _complete_with_session(
         log(db, succeeded=False, detail="skipped_budget")
         return GatewayResult(status="skipped_budget", model=model)
 
-    text, input_tokens, output_tokens = get_caller().create(model, max_tokens, prompt)
+    text, input_tokens, output_tokens = get_caller().create(
+        model, max_tokens, prompt, system=AI_SYSTEM_PROMPT
+    )
     cost = log(
         db,
         succeeded=True,

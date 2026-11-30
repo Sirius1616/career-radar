@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -14,6 +14,7 @@ from app.db import session_scope
 from app.models.application import Submission, SubmissionAuthorization
 from app.models.user import User
 from app.services.applications import get_application
+from app.services.audit import SecurityEventType, client_ip, record_security_event
 from app.services.submissions import (
     SubmissionTransport,
     authorize_submission,
@@ -106,6 +107,7 @@ def authorize(
 def execute(
     application_id: uuid.UUID,
     request: SubmissionPayload,
+    http_request: Request,
     transport: SubmissionTransport = Depends(get_submission_transport),
     user: User = Depends(get_current_user),
 ) -> SubmissionOut:
@@ -125,6 +127,18 @@ def execute(
             raise HTTPException(status_code=403, detail=str(error)) from error
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
+        record_security_event(
+            session,
+            event_type=SecurityEventType.SUBMISSION_EXECUTED,
+            actor_id=user.id,
+            subject=str(submission.id),
+            detail={
+                "application_id": str(application_id),
+                "reference": submission.reference,
+                "transport": submission.transport,
+            },
+            ip_address=client_ip(http_request),
+        )
         return _submission_out(submission)
 
 

@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from app.api.auth import get_current_user
@@ -18,6 +18,7 @@ from app.scheduler.service import (
     trigger_workflow,
     update_workflow_definition,
 )
+from app.services.audit import SecurityEventType, client_ip, record_security_event
 
 router = APIRouter(prefix="/workflows", tags=["workflows"])
 
@@ -105,7 +106,12 @@ def workflow_heartbeats(
 
 
 def _updated_workflow(
-    name: str, *, cron: str | None = None, enabled: bool | None = None
+    name: str,
+    *,
+    cron: str | None = None,
+    enabled: bool | None = None,
+    user: User,
+    http_request: Request,
 ) -> WorkflowOut:
     now = datetime.now(UTC)
     with session_scope() as session:
@@ -114,6 +120,14 @@ def _updated_workflow(
         except ValueError as error:
             status = 404 if str(error) == "Workflow not found" else 400
             raise HTTPException(status_code=status, detail=str(error)) from error
+        record_security_event(
+            session,
+            event_type=SecurityEventType.WORKFLOW_UPDATED,
+            actor_id=user.id,
+            subject=name,
+            detail={"cron": cron, "enabled": enabled},
+            ip_address=client_ip(http_request),
+        )
         return _workflow_out(definition, now)
 
 
@@ -121,39 +135,59 @@ def _updated_workflow(
 def update_workflow(
     name: str,
     request: WorkflowUpdate,
-    _user: User = Depends(require_workflow_admin),
+    http_request: Request,
+    user: User = Depends(require_workflow_admin),
 ) -> WorkflowOut:
-    return _updated_workflow(name, cron=request.cron, enabled=request.enabled)
+    return _updated_workflow(
+        name,
+        cron=request.cron,
+        enabled=request.enabled,
+        user=user,
+        http_request=http_request,
+    )
 
 
 @router.post("/{name}/pause", response_model=WorkflowOut)
 def pause_workflow(
     name: str,
-    _user: User = Depends(require_workflow_admin),
+    http_request: Request,
+    user: User = Depends(require_workflow_admin),
 ) -> WorkflowOut:
-    return _updated_workflow(name, enabled=False)
+    return _updated_workflow(
+        name, enabled=False, user=user, http_request=http_request
+    )
 
 
 @router.post("/{name}/resume", response_model=WorkflowOut)
 def resume_workflow(
     name: str,
-    _user: User = Depends(require_workflow_admin),
+    http_request: Request,
+    user: User = Depends(require_workflow_admin),
 ) -> WorkflowOut:
-    return _updated_workflow(name, enabled=True)
+    return _updated_workflow(
+        name, enabled=True, user=user, http_request=http_request
+    )
 
 
 @router.post("/{name}/trigger", response_model=TriggerOut)
 def trigger(
     name: str,
-    _user: User = Depends(require_workflow_admin),
+    http_request: Request,
+    user: User = Depends(require_workflow_admin),
 ) -> TriggerOut:
     requested_at = datetime.now(UTC)
     with session_scope() as session:
         try:
-            result = trigger_workflow(
-                session, name, requested_at, instance_id=f"api:{_user.id}"
-            )
+            result = trigger_workflow(session, name, requested_at, instance_id=f"api:{user.id}")
         except ValueError as error:
             status = 404 if str(error) == "Workflow not found" else 400
             raise HTTPException(status_code=status, detail=str(error)) from error
+        record_security_event(
+            session,
+            event_type=SecurityEventType.WORKFLOW_TRIGGERED,
+            actor_id=user.id,
+            subject=name,
+            detail={"requested_at": requested_at.isoformat()},
+            ip_address=client_ip(http_request),
+        )
         return TriggerOut(workflow=name, requested_at=requested_at, result=result)

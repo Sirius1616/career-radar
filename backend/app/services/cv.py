@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.ai import gateway
+from app.ai.policy import untrusted_block
 from app.models.analysis import JobAnalysis
 from app.models.cv_document import CvDocument
 from app.models.job import Job
@@ -147,8 +148,8 @@ def _content_hash(job: Job, facts: dict[str, Any]) -> str:
 def _prompt(job: Job, facts: dict[str, Any]) -> str:
     return _PROMPT_TEMPLATE.format(
         keys=sorted(_SELECTION_KEYS),
-        title=job.title[:300],
-        facts=json.dumps(facts, sort_keys=True)[:20000],
+        title=untrusted_block("vacancy_title", job.title, 300),
+        facts=untrusted_block("profile_facts", json.dumps(facts, sort_keys=True)),
     )
 
 

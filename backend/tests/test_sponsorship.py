@@ -78,7 +78,9 @@ class FakeCaller:
         self.calls: list[tuple[str, str]] = []
         self.responses = responses
 
-    def create(self, model: str, max_tokens: int, prompt: str) -> tuple[str, int, int]:
+    def create(
+        self, model: str, max_tokens: int, prompt: str, *, system: str | None = None
+    ) -> tuple[str, int, int]:
         self.calls.append((model, prompt))
         return self.responses.pop(0), 100, 50
 

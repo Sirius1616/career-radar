@@ -24,6 +24,7 @@ from app.models.profile import (  # noqa: F401
     Skill,
 )
 from app.models.saved_job import SavedJob  # noqa: F401
+from app.models.security import RateLimitCounter, SecurityEvent  # noqa: F401
 from app.models.sponsorship import SponsorshipClass, SponsorshipClassification  # noqa: F401
 from app.models.task import TaskExecution  # noqa: F401
 from app.models.user import User  # noqa: F401

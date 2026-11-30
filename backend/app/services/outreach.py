@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.ai import gateway
+from app.ai.policy import untrusted_block
 from app.models.job import Job
 from app.models.outreach import CoverLetter, SuggestedAnswer
 from app.services.cv import _parse_selection, _profile_subset, _render
@@ -91,7 +92,8 @@ def generate_cover_letter(session: Session, job: Job) -> CoverLetter:
     result = gateway.complete(
         COVER_TASK,
         _PROMPT_TEMPLATE.format(
-            title=job.title[:300], facts=json.dumps(facts, sort_keys=True)[:20000]
+            title=untrusted_block("vacancy_title", job.title, 300),
+            facts=untrusted_block("profile_facts", json.dumps(facts, sort_keys=True)),
         ),
         model_tier=gateway.ModelTier.CHEAP,
         max_tokens=512,

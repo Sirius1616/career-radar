@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai import gateway
+from app.ai.policy import untrusted_block
 from app.models.analysis import JobAnalysis
 from app.models.job import Job
 from app.queue import enqueue_task
@@ -105,7 +106,9 @@ def run_job_analysis(session: Session, job: Job) -> JobAnalysis:
         return existing  # unchanged content: never re-analyse
 
     verified = _deterministic_fields(job)
-    prompt = _PROMPT_TEMPLATE.format(description=job.description[:20000])
+    prompt = _PROMPT_TEMPLATE.format(
+        description=untrusted_block("job_description", job.description)
+    )
 
     structured, model, escalations, failed = None, None, 0, False
     result = gateway.complete(

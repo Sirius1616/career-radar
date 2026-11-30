@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai import gateway
+from app.ai.policy import untrusted_block
 from app.models.job import Job
 from app.models.sponsorship import SponsorshipClass, SponsorshipClassification
 
@@ -269,7 +270,9 @@ def classify_sponsorship(session: Session, job: Job) -> SponsorshipClassificatio
         return existing
 
     signal, deterministic_evidence = _policy_from_description(job.description, job.source_url)
-    prompt = _PROMPT_TEMPLATE.format(description=job.description[:20000])
+    prompt = _PROMPT_TEMPLATE.format(
+        description=untrusted_block("job_description", job.description)
+    )
     parsed: dict[str, Any] | None = None
     model: str | None = None
     escalations = 0
