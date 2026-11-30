@@ -17,6 +17,7 @@ from app.models.employer import Employer
 from app.models.job import Job
 from app.providers import greenhouse, lever
 from app.providers.jobs import FeedError, FeedResponse
+from app.queue import enqueue_task
 
 # Registry of provider -> feed fetcher. Additional providers plug in here.
 PROVIDER_FETCHERS = {
@@ -24,8 +25,7 @@ PROVIDER_FETCHERS = {
     "LEVER": lever.fetch_lever,
 }
 
-# Analysis is enqueued via the durable task queue (Epic 11, #56). Until that
-# lands, new jobs are marked status="new" which the analysis pipeline scans.
+# New jobs are marked "new" until the durable queue's analysis handler scores them.
 PENDING_ANALYSIS_STATUS = "new"
 
 
@@ -125,3 +125,11 @@ def run_discovery(session: Session, user_id: uuid.UUID) -> DiscoveryReport:
             report.jobs_new += 1
             report.job_ids.append(job.id)
     return report
+
+
+def enqueue_discovery(user_id: uuid.UUID) -> int:
+    return enqueue_task(
+        "discovery.run",
+        {"user_id": str(user_id)},
+        idempotency_key=f"discovery:{user_id}",
+    )
