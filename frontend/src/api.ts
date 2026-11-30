@@ -23,12 +23,22 @@ export function setToken(token: string | null): void {
   }
 }
 
-export async function api<T>(
+interface ApiOptions {
+  method?: string;
+  body?: unknown;
+}
+
+function isFormData(body: unknown): body is FormData {
+  return typeof FormData !== "undefined" && body instanceof FormData;
+}
+
+async function request<T>(
   path: string,
-  options: { method?: string; body?: unknown } = {},
+  options: ApiOptions & { responseType?: "json" | "blob" } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
-  if (options.body !== undefined) {
+  const body = options.body;
+  if (body !== undefined && !isFormData(body)) {
     headers["Content-Type"] = "application/json";
   }
   const token = getToken();
@@ -38,7 +48,12 @@ export async function api<T>(
   const response = await fetch(`${BASE_URL}${path}`, {
     method: options.method ?? "GET",
     headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body:
+      body === undefined
+        ? undefined
+        : isFormData(body)
+          ? body
+          : JSON.stringify(body),
   });
   if (!response.ok) {
     let detail = response.statusText;
@@ -58,5 +73,16 @@ export async function api<T>(
   if (response.status === 204) {
     return undefined as T;
   }
+  if (options.responseType === "blob") {
+    return (await response.blob()) as T;
+  }
   return (await response.json()) as T;
+}
+
+export function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
+  return request<T>(path, options);
+}
+
+export function apiBlob(path: string, options: ApiOptions = {}): Promise<Blob> {
+  return request<Blob>(path, { ...options, responseType: "blob" });
 }

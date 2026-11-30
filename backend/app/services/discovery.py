@@ -15,17 +15,33 @@ from sqlalchemy.orm import Session
 
 from app.models.employer import Employer
 from app.models.job import Job
-from app.providers import greenhouse, lever
+from app.providers import (
+    ashby,
+    greenhouse,
+    lever,
+    personio,
+    recruitee,
+    smartrecruiters,
+    teamtailor,
+    workable,
+)
 from app.providers.jobs import FeedError, FeedResponse
+from app.providers.support import unsupported_reason
+from app.queue import enqueue_task
 
 # Registry of provider -> feed fetcher. Additional providers plug in here.
 PROVIDER_FETCHERS = {
+    "ASHBY": ashby.fetch_ashby,
     "GREENHOUSE": greenhouse.fetch_greenhouse,
     "LEVER": lever.fetch_lever,
+    "PERSONIO": personio.fetch_personio,
+    "RECRUITEE": recruitee.fetch_recruitee,
+    "SMARTRECRUITERS": smartrecruiters.fetch_smartrecruiters,
+    "TEAMTAILOR": teamtailor.fetch_teamtailor,
+    "WORKABLE": workable.fetch_workable,
 }
 
-# Analysis is enqueued via the durable task queue (Epic 11, #56). Until that
-# lands, new jobs are marked status="new" which the analysis pipeline scans.
+# New jobs are marked "new" until the durable queue's analysis handler scores them.
 PENDING_ANALYSIS_STATUS = "new"
 
 
@@ -58,7 +74,8 @@ def run_discovery_for_employer(
     session: Session, employer: Employer
 ) -> tuple[list[Job], int]:
     if not employer.feed_endpoint or employer.ats_provider not in PROVIDER_FETCHERS:
-        raise FeedError(f"No supported feed configured for {employer.name}")
+        reason = unsupported_reason(employer.ats_provider) or "feed endpoint is not configured"
+        raise FeedError(f"Unsupported ATS feed for {employer.name}: {reason}")
     fetcher = PROVIDER_FETCHERS[employer.ats_provider]
     feed: FeedResponse = fetcher(employer.feed_endpoint, employer.name)
     now = datetime.now(UTC)
@@ -125,3 +142,11 @@ def run_discovery(session: Session, user_id: uuid.UUID) -> DiscoveryReport:
             report.jobs_new += 1
             report.job_ids.append(job.id)
     return report
+
+
+def enqueue_discovery(user_id: uuid.UUID) -> int:
+    return enqueue_task(
+        "discovery.run",
+        {"user_id": str(user_id)},
+        idempotency_key=f"discovery:{user_id}",
+    )

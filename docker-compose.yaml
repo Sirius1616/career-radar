@@ -20,9 +20,13 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://career_radar:career_radar@db:5432/career_radar
       ENVIRONMENT: development
+      CV_UPLOAD_DIR: /var/lib/career-radar/cv-uploads
+      MAX_CV_UPLOAD_BYTES: 5000000
     env_file:
       - path: .env
         required: false
+    volumes:
+      - cv_uploads:/var/lib/career-radar/cv-uploads
     ports:
       - "8000:8000"
     depends_on:
@@ -31,7 +35,23 @@ services:
 
   worker:
     build: ./backend
-    command: ["python", "-c", "print('worker placeholder: queue wired in Epic 11')"]
+    command: ["python", "-m", "app.queue.worker"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://career_radar:career_radar@db:5432/career_radar
+      ENVIRONMENT: development
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      db:
+        condition: service_healthy
+
+  scheduler:
+    build: ./backend
+    command: ["python", "-m", "app.scheduler.worker"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://career_radar:career_radar@db:5432/career_radar
+      ENVIRONMENT: development
     env_file:
       - path: .env
         required: false
@@ -54,3 +74,4 @@ services:
 volumes:
   pgdata:
   frontend_node_modules:
+  cv_uploads:

@@ -17,6 +17,7 @@ frontend/dist/
 .env
 .env.*
 !.env.example
+!.env.prod.example
 
 # Editors / OS
 .DS_Store/

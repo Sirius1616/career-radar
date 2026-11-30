@@ -1,0 +1,23 @@
+{
+  "jobs": [
+    {
+      "id": "ashby-1",
+      "title": "Backend Engineer",
+      "jobUrl": "https://jobs.ashbyhq.com/acme/ashby-1",
+      "location": "London, UK",
+      "department": "Engineering",
+      "publishedAt": "2026-10-02T09:00:00Z",
+      "descriptionHtml": "<p>Build APIs</p>",
+      "descriptionPlain": "Build APIs"
+    },
+    {
+      "id": "ashby-2",
+      "title": "Data Analyst",
+      "applyUrl": "https://jobs.ashbyhq.com/acme/ashby-2",
+      "location": "Remote",
+      "team": "Analytics",
+      "published_at": "2026-10-03T10:00:00Z",
+      "descriptionPlain": "Analyze data"
+    }
+  ]
+}

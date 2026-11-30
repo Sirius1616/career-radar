@@ -1,0 +1,26 @@
+{
+  "jobs": [
+    {
+      "id": "teamtailor-1",
+      "attributes": {
+        "title": "Frontend Engineer",
+        "url": "https://acme.teamtailor.com/jobs/teamtailor-1",
+        "body": "<p>Build interfaces</p>",
+        "published-at": "2026-10-09T09:00:00Z",
+        "location": {"name": "Stockholm"},
+        "department": "Engineering"
+      }
+    },
+    {
+      "id": "teamtailor-2",
+      "attributes": {
+        "title": "Support Specialist",
+        "application_url": "https://acme.teamtailor.com/jobs/teamtailor-2",
+        "description": "<p>Help users</p>",
+        "created-at": "2026-10-10",
+        "location": "Remote",
+        "team": "Customer Success"
+      }
+    }
+  ]
+}
