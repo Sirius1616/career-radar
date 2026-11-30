@@ -10,6 +10,7 @@ from app.api import (
     matching,
     preferences,
     profile,
+    saved_jobs,
     sponsorship,
 )
 
@@ -21,4 +22,5 @@ api_router.include_router(employers.router)
 api_router.include_router(matching.router)
 api_router.include_router(profile.router)
 api_router.include_router(preferences.router)
+api_router.include_router(saved_jobs.router)
 api_router.include_router(sponsorship.router)
