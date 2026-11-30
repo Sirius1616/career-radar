@@ -31,4 +31,5 @@ from app.models.workflow import (  # noqa: F401
     SchedulerHeartbeat,
     SchedulerLease,
     WorkflowDefinition,
+    WorkflowExecution,
 )

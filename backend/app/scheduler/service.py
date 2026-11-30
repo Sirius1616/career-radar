@@ -1,11 +1,14 @@
 """Data-driven scheduling, leader leases, and scheduler heartbeats."""
 
 import json
+import logging
 import socket
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import procrastinate
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from sqlalchemy import select, text
@@ -13,8 +16,16 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.db import session_scope
-from app.models.workflow import SchedulerHeartbeat, SchedulerLease, WorkflowDefinition
+from app.models.workflow import (
+    SchedulerHeartbeat,
+    SchedulerLease,
+    WorkflowDefinition,
+    WorkflowExecution,
+)
+from app.queue import TASK_NAME, get_queue_app
 from app.scheduler.handlers import HANDLERS, WorkflowHandler
+
+logger = logging.getLogger(__name__)
 
 LEASE_NAME = "scheduler"
 DEFAULT_WORKFLOWS: tuple[tuple[str, str, str], ...] = (
@@ -36,6 +47,36 @@ def _detail(value: dict[str, Any] | str) -> str:
     if isinstance(value, str):
         return value
     return json.dumps(value, default=str, sort_keys=True)
+
+
+def _log(level: int, event: str, **fields: Any) -> None:
+    payload = {"event": event, **fields}
+    logger.log(level, json.dumps(payload, default=str, sort_keys=True))
+
+
+def retry_policy() -> tuple[int, float, float]:
+    strategy = get_queue_app().tasks[TASK_NAME].retry_strategy
+    if not isinstance(strategy, procrastinate.RetryStrategy):
+        return 1, 0.0, 1.0
+    return int(strategy.max_attempts or 1), float(strategy.wait), float(strategy.exponential_wait)
+
+
+def execution_idempotency_key(
+    definition: WorkflowDefinition, trigger: str, scheduled_at: datetime
+) -> str:
+    stamp = _as_utc(scheduled_at).strftime("%Y%m%dT%H%M%S%fZ")
+    return f"{definition.name}:{trigger}:{stamp}"
+
+
+def list_workflow_executions(
+    session: Session, *, workflow_name: str | None = None, limit: int = 50
+) -> list[WorkflowExecution]:
+    statement = select(WorkflowExecution)
+    if workflow_name is not None:
+        statement = statement.where(WorkflowExecution.workflow_name == workflow_name)
+    return list(
+        session.scalars(statement.order_by(WorkflowExecution.started_at.desc()).limit(limit)).all()
+    )
 
 
 def ensure_workflow_definitions(session: Session) -> None:
@@ -197,48 +238,175 @@ def execute_workflow(
     now: datetime,
     instance_id: str,
     handlers: dict[str, WorkflowHandler] | None = None,
+    *,
+    trigger: str = "scheduled",
 ) -> dict[str, Any]:
     active_handlers = handlers if handlers is not None else HANDLERS
     handler = active_handlers.get(definition.name)
     if handler is None:
         raise ValueError(f"No handler for workflow: {definition.name}")
     moment = _as_utc(now)
-    scheduled_at = next_run_after(definition, moment) or moment
-    effective_run_at = scheduled_at if scheduled_at <= moment else moment
+    next_at = next_run_after(definition, moment) if trigger == "scheduled" else None
+    if next_at is not None and next_at <= moment:
+        scheduled_at = next_at
+    elif (
+        trigger == "scheduled"
+        and definition.last_run_at is not None
+        and _as_utc(definition.last_run_at) <= moment
+    ):
+        scheduled_at = _as_utc(definition.last_run_at)
+    else:
+        scheduled_at = moment
+    effective_run_at = scheduled_at
+    key = execution_idempotency_key(definition, trigger, scheduled_at)
+    execution = session.scalar(
+        select(WorkflowExecution).where(WorkflowExecution.idempotency_key == key)
+    )
+    if execution is not None and execution.status == "success":
+        _log(
+            logging.INFO,
+            "workflow.execution.skipped",
+            workflow=definition.name,
+            trigger=trigger,
+            idempotency_key=key,
+            reason="already_completed",
+        )
+        return json.loads(execution.result) if execution.result else {}
+    if execution is None:
+        execution = WorkflowExecution(
+            workflow_name=definition.name,
+            instance_id=instance_id,
+            trigger=trigger,
+            status="running",
+            idempotency_key=key,
+            scheduled_at=scheduled_at,
+            started_at=moment,
+            attempts=1,
+        )
+        session.add(execution)
+    else:
+        execution.instance_id = instance_id
+        execution.status = "running"
+        execution.started_at = moment
+        execution.finished_at = None
+        execution.error = None
+        execution.attempts += 1
+    session.flush()
+    base_attempts = execution.attempts
     record_heartbeat(
         session,
         instance_id=instance_id,
         status="running",
-        detail={"workflow": definition.name, "cron": definition.cron},
+        detail={
+            "workflow": definition.name,
+            "cron": definition.cron,
+            "trigger": trigger,
+            "idempotency_key": key,
+        },
         observed_at=moment,
         workflow_name=definition.name,
         next_run_at=scheduled_at,
     )
-    try:
-        result = handler(session, moment)
-    except Exception as error:
+    max_attempts, wait, exponential_wait = retry_policy()
+    result: dict[str, Any] | None = None
+    last_error: Exception | None = None
+    for attempt in range(1, max_attempts + 1):
+        execution.attempts = base_attempts + attempt - 1
+        session.flush()
+        savepoint = session.begin_nested()
+        try:
+            result = handler(session, moment)
+        except Exception as error:
+            savepoint.rollback()
+            last_error = error
+            execution.error = str(error)
+            session.flush()
+            if attempt < max_attempts:
+                delay = wait * exponential_wait ** (attempt - 1)
+                execution.status = "retrying"
+                session.flush()
+                record_heartbeat(
+                    session,
+                    instance_id=instance_id,
+                    status="retrying",
+                    detail={
+                        "workflow": definition.name,
+                        "attempt": execution.attempts,
+                        "error": str(error),
+                    },
+                    observed_at=datetime.now(UTC),
+                    workflow_name=definition.name,
+                    next_run_at=scheduled_at,
+                )
+                _log(
+                    logging.WARNING,
+                    "workflow.execution.retry",
+                    workflow=definition.name,
+                    trigger=trigger,
+                    attempt=execution.attempts,
+                    error=str(error),
+                    delay=delay,
+                )
+                time.sleep(delay)
+                continue
+            break
+        else:
+            savepoint.commit()
+            last_error = None
+            break
+    if last_error is not None:
+        execution.status = "failed"
+        execution.finished_at = datetime.now(UTC)
+        execution.result = None
+        session.flush()
         record_heartbeat(
             session,
             instance_id=instance_id,
             status="failed",
-            detail={"workflow": definition.name, "error": str(error)},
-            observed_at=moment,
+            detail={
+                "workflow": definition.name,
+                "trigger": trigger,
+                "attempts": execution.attempts,
+                "error": str(last_error),
+            },
+            observed_at=execution.finished_at,
             workflow_name=definition.name,
             next_run_at=scheduled_at,
         )
-        raise
+        _log(
+            logging.ERROR,
+            "workflow.execution.failed",
+            workflow=definition.name,
+            trigger=trigger,
+            idempotency_key=key,
+            attempts=execution.attempts,
+            error=str(last_error),
+        )
+        raise last_error
     definition.last_run_at = effective_run_at
+    execution.status = "success"
+    execution.finished_at = datetime.now(UTC)
+    execution.result = json.dumps(result or {}, default=str, sort_keys=True)
+    execution.error = None
     session.flush()
     record_heartbeat(
         session,
         instance_id=instance_id,
         status="success",
-        detail={"workflow": definition.name, "result": result},
-        observed_at=moment,
+        detail={"workflow": definition.name, "trigger": trigger, "result": result},
+        observed_at=execution.finished_at,
         workflow_name=definition.name,
         next_run_at=next_run_after(definition, moment),
     )
-    return result
+    _log(
+        logging.INFO,
+        "workflow.execution.succeeded",
+        workflow=definition.name,
+        trigger=trigger,
+        idempotency_key=key,
+        attempts=execution.attempts,
+    )
+    return result or {}
 
 
 def trigger_workflow(
@@ -253,7 +421,7 @@ def trigger_workflow(
         raise ValueError("Workflow not found")
     if not definition.enabled:
         raise ValueError("Workflow is disabled")
-    return execute_workflow(session, definition, now, instance_id, handlers)
+    return execute_workflow(session, definition, now, instance_id, handlers, trigger="manual")
 
 
 def run_tick(
@@ -281,7 +449,7 @@ def run_tick(
     for definition, scheduled_at in due:
         try:
             result = execute_workflow(
-                session, definition, moment, instance_id, handlers
+                session, definition, moment, instance_id, handlers, trigger="scheduled"
             )
         except Exception as error:
             runs.append(

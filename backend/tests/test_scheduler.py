@@ -14,7 +14,12 @@ from app.api.workflows import require_workflow_admin
 from app.db import session_scope
 from app.main import create_app
 from app.models.user import User
-from app.models.workflow import SchedulerHeartbeat, SchedulerLease, WorkflowDefinition
+from app.models.workflow import (
+    SchedulerHeartbeat,
+    SchedulerLease,
+    WorkflowDefinition,
+    WorkflowExecution,
+)
 from app.scheduler.handlers import HANDLERS
 from app.scheduler.service import (
     DEFAULT_WORKFLOWS,
@@ -36,6 +41,7 @@ def client(engine) -> Iterator[TestClient]:
 
 def _reset_scheduler_state() -> None:
     with session_scope() as session:
+        session.execute(delete(WorkflowExecution))
         session.execute(delete(SchedulerHeartbeat))
         for name, cron, description in DEFAULT_WORKFLOWS:
             definition = get_workflow_definition(session, name)
