@@ -2,9 +2,10 @@
 
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
@@ -17,6 +18,11 @@ from app.security import (
     decode_access_token,
     hash_password,
     verify_password,
+)
+from app.services.audit import (
+    SecurityEventType,
+    client_ip,
+    record_security_event,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -45,30 +51,63 @@ class UserResponse(BaseModel):
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-def register(payload: RegisterRequest) -> TokenResponse:
-    with session_scope() as session:
-        user = User(email=str(payload.email).lower(), password_hash=hash_password(payload.password))
-        session.add(user)
-        try:
+def register(payload: RegisterRequest, request: Request) -> TokenResponse:
+    email = str(payload.email).lower()
+    try:
+        with session_scope() as session:
+            user = User(email=email, password_hash=hash_password(payload.password))
+            session.add(user)
             session.flush()
-        except IntegrityError:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT, detail="Email already registered"
-            ) from None
-        return TokenResponse(access_token=create_access_token(user.id))
+            record_security_event(
+                session,
+                event_type=SecurityEventType.REGISTER_SUCCESS,
+                actor_id=user.id,
+                subject=email,
+                ip_address=client_ip(request),
+            )
+            access_token = create_access_token(user.id)
+    except IntegrityError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Email already registered"
+        ) from None
+    return TokenResponse(access_token=access_token)
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(payload: LoginRequest) -> TokenResponse:
+def login(payload: LoginRequest, request: Request) -> TokenResponse:
+    email = str(payload.email).lower()
+    outcome = "failed"
+    actor_id = None
+    access_token = None
     with session_scope() as session:
-        user = session.scalar(select(User).where(User.email == payload.email.lower()))
-        if not user or not verify_password(payload.password, user.password_hash):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials"
-            )
-        if not user.is_active:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account disabled")
-        return TokenResponse(access_token=create_access_token(user.id))
+        user = session.scalar(select(User).where(User.email == email))
+        if user is not None and verify_password(payload.password, user.password_hash):
+            actor_id = user.id
+            if user.is_active:
+                outcome = "success"
+                access_token = create_access_token(user.id)
+                user.last_login_at = datetime.now(UTC)
+            else:
+                outcome = "disabled"
+        record_security_event(
+            session,
+            event_type=(
+                SecurityEventType.LOGIN_SUCCESS
+                if outcome == "success"
+                else SecurityEventType.LOGIN_FAILED
+            ),
+            actor_id=actor_id,
+            subject=email,
+            detail={"outcome": outcome},
+            ip_address=client_ip(request),
+        )
+    if outcome == "failed":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials"
+        )
+    if outcome == "disabled":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account disabled")
+    return TokenResponse(access_token=access_token or "")
 
 
 def get_current_user(

@@ -66,6 +66,24 @@ def test_register_unknown_provider_still_registers(app, db_session) -> None:
     assert body["monitoring_status"] == "unsupported"
 
 
+def test_register_workday_is_explicitly_unsupported(app, db_session) -> None:
+    career_url = "https://acme.wd1.myworkdayjobs.com/AcmeCareers"
+    with (
+        patch("app.api.employers.fetch_page", return_value=_page(career_url)),
+        patch("app.scraping.robots_allows", return_value=True),
+    ):
+        resp = app.post(
+            "/employers",
+            json={"career_url": career_url},
+            headers=_auth(app, "emp-workday@example.com"),
+        )
+    assert resp.status_code == 201, resp.text
+    body = resp.json()
+    assert body["ats_provider"] == "WORKDAY"
+    assert body["monitoring_status"] == "unsupported"
+    assert "tenant-specific CXS endpoints" in body["detection_evidence"]
+
+
 def test_duplicate_registration_rejected(app, db_session) -> None:
     headers = _auth(app, "emp-carol@example.com")
     with (
