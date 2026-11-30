@@ -37,7 +37,9 @@ class FakeCaller:
         self.calls: list[str] = []
         self.responses: list[str] = []
 
-    def create(self, model: str, max_tokens: int, prompt: str) -> tuple[str, int, int]:
+    def create(
+        self, model: str, max_tokens: int, prompt: str, *, system: str | None = None
+    ) -> tuple[str, int, int]:
         self.calls.append(prompt)
         text = self.responses.pop(0) if self.responses else f"reply-{len(self.calls)}"
         return text, 100, 50

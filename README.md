@@ -30,6 +30,8 @@ Run backend tests locally:
 cd backend && uv sync --dev && uv run pytest -q
 ```
 
+For a one-VPS production deployment, see `docs/PRODUCTION_RUNBOOK.md`.
+
 ## Branch workflow
 
 - `main` is the default branch; never push to it directly.
