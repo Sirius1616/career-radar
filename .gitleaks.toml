@@ -14,4 +14,5 @@ regexes = [
   '''postgresql\+psycopg://career_radar:career_radar@''',
   '''POSTGRES_PASSWORD: career_radar''',
   '''GITHUB_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}''',
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.abc123456789''',
 ]
