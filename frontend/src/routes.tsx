@@ -7,6 +7,7 @@ import PreferencesPage from "./pages/PreferencesPage";
 import JobsPage from "./pages/JobsPage";
 import JobDetailPage from "./pages/JobDetailPage";
 import JobsComparePage from "./pages/JobsComparePage";
+import ActivityPage from "./pages/ActivityPage";
 
 function RequireAuth() {
   return getToken() ? <Outlet /> : <Navigate to="/login" replace />;
@@ -46,7 +47,7 @@ export default function AppRoutes() {
           <Route path="jobs/compare" element={<JobsComparePage />} />
           <Route path="jobs/:jobId/detail" element={<JobDetailPage />} />
           <Route path="applications" element={<Placeholder title="Applications" />} />
-          <Route path="activity" element={<Placeholder title="Activity" />} />
+          <Route path="activity" element={<ActivityPage />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
