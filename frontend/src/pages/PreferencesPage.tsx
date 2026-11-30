@@ -60,6 +60,56 @@ function numberOrNull(value: string): number | null {
   return value === "" ? null : Number(value);
 }
 
+function validate(prefs: Preferences): string | null {
+  const limits: Array<[string, string[], number]> = [
+    ["Job titles", prefs.job_titles, 30],
+    ["Required skills", prefs.required_skills, 50],
+    ["Countries", prefs.countries, 50],
+    ["Cities", prefs.cities, 100],
+  ];
+  for (const [label, values, limit] of limits) {
+    if (values.length > limit) return `${label} must contain at most ${limit} items.`;
+  }
+  const ranges: Array<[string, number | null, number, number]> = [
+    ["Min experience", prefs.min_experience_years, 0, 50],
+    ["Max experience", prefs.max_experience_years, 0, 50],
+    ["Minimum salary", prefs.min_salary, 0, Number.MAX_SAFE_INTEGER],
+    ["Maximum posting age", prefs.max_posting_age_days, 1, 365],
+    ["Minimum match score", prefs.min_match_score, 0, 100],
+  ];
+  for (const [label, value, min, max] of ranges) {
+    if (value === null) continue;
+    if (!Number.isInteger(value) || value < min || value > max) {
+      return `${label} must be between ${min} and ${max}.`;
+    }
+  }
+  if (
+    prefs.min_experience_years !== null &&
+    prefs.max_experience_years !== null &&
+    prefs.min_experience_years > prefs.max_experience_years
+  ) {
+    return "min_experience_years cannot exceed max_experience_years";
+  }
+  const isoDate = /^\d{4}-\d{2}-\d{2}$/;
+  for (const [label, value] of [
+    ["Lookback from", prefs.lookback_from],
+    ["Lookback to", prefs.lookback_to],
+  ] as const) {
+    if (value !== null && !isoDate.test(value)) {
+      return `${label} must use YYYY-MM-DD format.`;
+    }
+  }
+  if (prefs.lookback_window === "custom") {
+    if (!prefs.lookback_from || !prefs.lookback_to) {
+      return "custom lookback requires lookback_from and lookback_to";
+    }
+    if (prefs.lookback_from > prefs.lookback_to) {
+      return "lookback_from must not be after lookback_to";
+    }
+  }
+  return null;
+}
+
 export default function PreferencesPage() {
   const [prefs, setPrefs] = useState<Preferences>(EMPTY);
   const [status, setStatus] = useState<string | null>(null);
@@ -80,6 +130,12 @@ export default function PreferencesPage() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    const validationError = validate(prefs);
+    if (validationError) {
+      setStatus(null);
+      setError(validationError);
+      return;
+    }
     setBusy(true);
     setStatus(null);
     setError(null);
@@ -137,6 +193,7 @@ export default function PreferencesPage() {
         <input
           type="number"
           min={0}
+          max={50}
           value={prefs.min_experience_years ?? ""}
           onChange={(e) => update({ min_experience_years: numberOrNull(e.target.value) })}
         />
@@ -146,6 +203,7 @@ export default function PreferencesPage() {
         <input
           type="number"
           min={0}
+          max={50}
           value={prefs.max_experience_years ?? ""}
           onChange={(e) => update({ max_experience_years: numberOrNull(e.target.value) })}
         />

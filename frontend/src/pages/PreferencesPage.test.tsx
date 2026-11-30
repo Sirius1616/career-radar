@@ -26,6 +26,13 @@ const saved = {
   user_id: "u1",
 };
 
+function json(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 function mockApi(handler: (path: string, init: RequestInit | undefined) => Promise<Response>) {
   vi.stubGlobal("fetch", vi.fn(handler));
 }
@@ -116,5 +123,51 @@ describe("PreferencesPage", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(/min_experience_years/),
     );
+  });
+
+  it("blocks a custom lookback without dates", async () => {
+    const put = vi.fn(() => Promise.resolve(json(saved)));
+    mockApi((_path, init) => {
+      if (init?.method === "PUT") return put();
+      return Promise.resolve(json({ detail: "Preferences not saved yet" }, 404));
+    });
+    render(
+      <MemoryRouter>
+        <PreferencesPage />
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByLabelText("Historical lookback window"), {
+      target: { value: "custom" },
+    });
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "custom lookback requires lookback_from and lookback_to",
+      ),
+    );
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("blocks more than 30 job titles", async () => {
+    const put = vi.fn(() => Promise.resolve(json(saved)));
+    mockApi((_path, init) => {
+      if (init?.method === "PUT") return put();
+      return Promise.resolve(json({ detail: "Preferences not saved yet" }, 404));
+    });
+    render(
+      <MemoryRouter>
+        <PreferencesPage />
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByLabelText(/Job titles/), {
+      target: { value: Array.from({ length: 31 }, (_, i) => `Role ${i}`).join(", ") },
+    });
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Job titles must contain at most 30 items.",
+      ),
+    );
+    expect(put).not.toHaveBeenCalled();
   });
 });

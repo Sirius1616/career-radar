@@ -3,7 +3,9 @@ import { getToken, setToken } from "./api";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import DashboardLayout from "./pages/DashboardLayout";
+import ProfilePage from "./pages/ProfilePage";
 import PreferencesPage from "./pages/PreferencesPage";
+import CvDocumentsPage from "./pages/CvDocumentsPage";
 import JobsPage from "./pages/JobsPage";
 import JobDetailPage from "./pages/JobDetailPage";
 import JobsComparePage from "./pages/JobsComparePage";
@@ -41,8 +43,9 @@ export default function AppRoutes() {
       <Route element={<RequireAuth />}>
         <Route element={<DashboardLayout />}>
           <Route index element={<Placeholder title="Overview" />} />
-          <Route path="profile" element={<Placeholder title="Profile" />} />
+          <Route path="profile" element={<ProfilePage />} />
           <Route path="preferences" element={<PreferencesPage />} />
+          <Route path="cv" element={<CvDocumentsPage />} />
           <Route path="jobs" element={<JobsPage />} />
           <Route path="jobs/compare" element={<JobsComparePage />} />
           <Route path="jobs/:jobId/detail" element={<JobDetailPage />} />
