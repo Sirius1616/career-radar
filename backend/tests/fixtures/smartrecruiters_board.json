@@ -1,0 +1,22 @@
+{
+  "postings": [
+    {
+      "id": "smart-1",
+      "name": "ML Engineer",
+      "publicUrl": "https://jobs.smartrecruiters.com/Acme/smart-1",
+      "descriptionHtml": "<p>Train models</p>",
+      "createdAt": "2026-10-11T09:00:00Z",
+      "location": {"city": "Paris", "country": "France"},
+      "department": {"label": "AI"}
+    },
+    {
+      "id": "smart-2",
+      "title": "Operations Analyst",
+      "url": "https://jobs.smartrecruiters.com/Acme/smart-2",
+      "descriptionPlain": "Improve operations",
+      "publishedAt": "2026-10-12",
+      "location": {"country": "Remote"},
+      "department": "Operations"
+    }
+  ]
+}

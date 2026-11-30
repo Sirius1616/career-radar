@@ -17,6 +17,7 @@ from app.db import session_scope
 from app.models.employer import Employer
 from app.models.user import User
 from app.providers.detection import UNKNOWN, detect_from_page
+from app.providers.support import unsupported_reason
 from app.scraping import FetchError, fetch_page
 
 router = APIRouter(prefix="/employers", tags=["employers"])
@@ -78,6 +79,11 @@ def register_employer(
 
     detection = detect_from_page(career_url, page.content)
     name = payload.name or page.title or urlsplit(career_url).netloc
+    reason = unsupported_reason(detection.provider)
+    evidence = detection.evidence
+    if reason:
+        evidence = f"{evidence}; {reason}"
+    unsupported = detection.provider == UNKNOWN or reason is not None
 
     with session_scope() as session:
         duplicate = session.scalar(
@@ -92,8 +98,8 @@ def register_employer(
             normalized_url=normalized,
             ats_provider=None if detection.provider == UNKNOWN else detection.provider,
             feed_endpoint=detection.feed_endpoint,
-            monitoring_status="active" if detection.provider != UNKNOWN else "unsupported",
-            detection_evidence=detection.evidence,
+            monitoring_status="unsupported" if unsupported else "active",
+            detection_evidence=evidence,
             last_checked_at=datetime.now(UTC),
         )
         session.add(employer)

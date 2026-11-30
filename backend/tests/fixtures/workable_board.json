@@ -1,0 +1,22 @@
+{
+  "jobs": [
+    {
+      "id": "workable-1",
+      "title": "Platform Engineer",
+      "url": "https://apply.workable.com/acme/j/workable-1/",
+      "description": "<p>Build the platform</p>",
+      "location": {"city": "Berlin", "country": "Germany"},
+      "department": "Engineering",
+      "published_on": "2026-10-04"
+    },
+    {
+      "id": "workable-2",
+      "shortcode": "workable-2",
+      "title": "Designer",
+      "url": "https://apply.workable.com/acme/j/workable-2/",
+      "description": "<p>Design products</p>",
+      "category": "Design",
+      "created_at": "2026-10-05T08:00:00Z"
+    }
+  ]
+}

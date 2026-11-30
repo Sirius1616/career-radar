@@ -1,0 +1,22 @@
+{
+  "offers": [
+    {
+      "id": 101,
+      "title": "API Engineer",
+      "url": "https://acme.recruitee.com/o/101",
+      "description": "<p>Design APIs</p>",
+      "created_at": "2026-10-06T09:00:00Z",
+      "location": {"city": "Lagos", "country": "Nigeria"},
+      "department": "Engineering"
+    },
+    {
+      "id": 102,
+      "title": "QA Engineer",
+      "careers_url": "https://acme.recruitee.com/o/102",
+      "description_html": "<p>Test software</p>",
+      "published_at": "2026-10-07",
+      "category": "Quality",
+      "location": {"country": "Remote"}
+    }
+  ]
+}

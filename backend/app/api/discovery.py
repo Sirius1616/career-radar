@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.api.auth import get_current_user
@@ -39,8 +39,6 @@ def trigger_employer_discovery(
     with session_scope() as session:
         employer = session.get(Employer, employer_id)
         if employer is None or employer.created_by != user.id:
-            from fastapi import HTTPException
-
             raise HTTPException(status_code=404, detail="Employer not found")
         try:
             new_jobs, duplicates = run_discovery_for_employer(session, employer)
