@@ -16,8 +16,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai import gateway
+from app.ai.policy import untrusted_block
 from app.models.analysis import JobAnalysis
 from app.models.job import Job
+from app.queue import enqueue_task
 
 SALARY_PATTERN = re.compile(
     r"(?:£|\$|€)\s?\d[\d,]*(?:\.\d+)?\s?(?:k|K|000)?"
@@ -104,7 +106,9 @@ def run_job_analysis(session: Session, job: Job) -> JobAnalysis:
         return existing  # unchanged content: never re-analyse
 
     verified = _deterministic_fields(job)
-    prompt = _PROMPT_TEMPLATE.format(description=job.description[:20000])
+    prompt = _PROMPT_TEMPLATE.format(
+        description=untrusted_block("job_description", job.description)
+    )
 
     structured, model, escalations, failed = None, None, 0, False
     result = gateway.complete(
@@ -159,4 +163,12 @@ def run_job_analysis(session: Session, job: Job) -> JobAnalysis:
 def get_analysis(session: Session, job_id: str) -> JobAnalysis | None:
     return session.scalar(
         select(JobAnalysis).where(JobAnalysis.job_id == uuid.UUID(job_id))
+    )
+
+
+def enqueue_analysis(job_id: uuid.UUID) -> int:
+    return enqueue_task(
+        "analysis.run",
+        {"job_id": str(job_id)},
+        idempotency_key=f"analysis:{job_id}",
     )
