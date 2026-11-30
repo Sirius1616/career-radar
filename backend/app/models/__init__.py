@@ -6,6 +6,7 @@ from app.models.cv_document import CvDocument  # noqa: F401
 from app.models.employer import Employer  # noqa: F401
 from app.models.job import Job  # noqa: F401
 from app.models.matching import JobMatch  # noqa: F401
+from app.models.outreach import CoverLetter, SuggestedAnswer  # noqa: F401
 from app.models.preferences import JobPreferences  # noqa: F401
 from app.models.profile import (  # noqa: F401
     Achievement,
