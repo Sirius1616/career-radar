@@ -9,6 +9,7 @@ from app.api import (
     cv,
     discovery,
     employers,
+    form_population,
     matching,
     outreach,
     preferences,
@@ -24,6 +25,7 @@ api_router.include_router(auth.router)
 api_router.include_router(cv.router)
 api_router.include_router(discovery.router)
 api_router.include_router(employers.router)
+api_router.include_router(form_population.router)
 api_router.include_router(matching.router)
 api_router.include_router(outreach.router)
 api_router.include_router(profile.router)
