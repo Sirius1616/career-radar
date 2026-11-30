@@ -1,5 +1,7 @@
 """Personio public XML job feed client (jobs.personio.de|com)."""
 
+from typing import Any
+
 from defusedxml import ElementTree as ET
 
 from app.providers.jobs import (
@@ -14,14 +16,14 @@ from app.providers.jobs import (
 )
 
 
-def _node_text(node: ET.Element, path: str) -> str:
+def _node_text(node: Any, path: str) -> str:
     found = node.find(path)
     return as_text(found.text) if found is not None else ""
 
 
-def _description(node: ET.Element) -> tuple[str, str]:
+def _description(node: Any) -> tuple[str, str]:
     descriptions = node.findall(".//job_description")
-    selected: ET.Element | None = None
+    selected: Any = None
     for item in descriptions:
         language = _node_text(item, "language").lower()
         if language in ("", "en", "en-us", "en-gb"):

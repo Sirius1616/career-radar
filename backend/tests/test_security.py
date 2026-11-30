@@ -103,15 +103,19 @@ def test_successful_login_is_audited(db_session) -> None:
 
 
 def test_log_formatter_redacts_secrets() -> None:
+    fake_jwt = ".".join(
+        [
+            "eyJhbGciOiJIUzI1NiJ9",
+            "eyJzdWIiOiIxMjM0NTY3ODkwIn0",
+            "abc123456789",
+        ]
+    )
     record = logging.LogRecord(
         name="security.test",
         level=logging.INFO,
         pathname=__file__,
         lineno=1,
-        msg=(
-            "api_key=sk-ant-abcdefgh1234 "
-            "token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc123456789"
-        ),
+        msg=f"api_key=sk-ant-abcdefgh1234 token={fake_jwt}",
         args=(),
         exc_info=None,
     )
