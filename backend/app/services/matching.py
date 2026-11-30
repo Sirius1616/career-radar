@@ -17,6 +17,7 @@ from app.models.matching import JobMatch
 from app.models.preferences import JobPreferences
 from app.models.profile import Education, Experience, Profile, Project, Skill
 from app.models.sponsorship import SponsorshipClass, SponsorshipClassification
+from app.queue import enqueue_task
 
 WEIGHTS = {
     "skills": 24,
@@ -491,3 +492,11 @@ def recompute_matches_for_user(
     for job in jobs:
         score_job(session, job, force=force)
     return len(jobs)
+
+
+def enqueue_matching(user_id: uuid.UUID) -> int:
+    return enqueue_task(
+        "matching.recompute",
+        {"user_id": str(user_id)},
+        idempotency_key=f"matching:{user_id}",
+    )
