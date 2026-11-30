@@ -21,6 +21,7 @@ from app.models.profile import (
     Skill,
 )
 from app.models.user import User
+from app.services.matching import recompute_matches_for_user
 
 router = APIRouter(prefix="/profile", tags=["profile"])
 
@@ -242,6 +243,8 @@ def upsert_profile(payload: ProfileUpsert, user: User = Depends(get_current_user
                 for a in payload.achievements
             ]
         )
+        session.flush()
+        recompute_matches_for_user(session, user.id)
         return _profile_to_out(profile, session)
 
 
@@ -252,6 +255,7 @@ def delete_profile(user: User = Depends(get_current_user)) -> None:
         if profile is None:
             raise HTTPException(status_code=404, detail="Profile not created yet")
         session.delete(profile)
+        recompute_matches_for_user(session, user.id)
 
 
 def get_profile_id(user: User = Depends(get_current_user)) -> uuid.UUID:
