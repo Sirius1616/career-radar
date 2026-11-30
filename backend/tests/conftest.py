@@ -48,6 +48,7 @@ def engine(database_url: str) -> Iterator[Engine]:
     # Re-read settings/env now that the test URL is set; drop any cached engine
     # created earlier in the process (e.g. by module-level app creation).
     os.environ["DATABASE_URL"] = database_url
+    os.environ["RATE_LIMIT_ENABLED"] = "false"
 
     from app.config import get_settings
 

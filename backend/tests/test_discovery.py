@@ -178,6 +178,18 @@ def test_same_service_available_for_scheduled_runs(app, db_session: Session) -> 
     assert direct.employers_processed == 1
 
 
+def test_unsupported_workday_employer_reports_reason(app, db_session: Session) -> None:
+    headers = _auth(app, "disc-workday@example.com")
+    employer_id = _register_employer(
+        app, headers, "https://disc-workday.wd1.myworkdayjobs.com/DiscWorkdayCareers"
+    )
+    response = app.post(f"/discovery/employers/{employer_id}/run", headers=headers)
+    assert response.status_code == 502
+    detail = response.json()["detail"]
+    assert "Unsupported ATS feed" in detail
+    assert "tenant-specific CXS endpoints" in detail
+
+
 def test_unsupported_employer_excluded(app, db_session: Session) -> None:
     headers = _auth(app, "disc-frank@example.com")
     _register_employer(app, headers, "https://careers.unknown.example")

@@ -1,0 +1,34 @@
+<jobs>
+  <job>
+    <id>personio-1</id>
+    <name>Python Engineer</name>
+    <job_url>https://acme.jobs.personio.de/job/personio-1</job_url>
+    <created_at>2026-10-08T09:00:00Z</created_at>
+    <location>Berlin</location>
+    <recruiting_category>Engineering</recruiting_category>
+    <job_descriptions>
+      <job_description>
+        <language>en</language>
+        <description>&lt;p&gt;Build Python services&lt;/p&gt;</description>
+      </job_description>
+      <job_description>
+        <language>de</language>
+        <description>Deutsche Beschreibung</description>
+      </job_description>
+    </job_descriptions>
+  </job>
+  <job>
+    <id>personio-2</id>
+    <name>Support Specialist</name>
+    <url>https://acme.jobs.personio.de/job/personio-2</url>
+    <published_at>2026-10-09</published_at>
+    <location>Remote</location>
+    <department>Customer Success</department>
+    <job_descriptions>
+      <job_description>
+        <language>en</language>
+        <description>Help customers by email</description>
+      </job_description>
+    </job_descriptions>
+  </job>
+</jobs>

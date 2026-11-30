@@ -1,19 +1,31 @@
-"""Feed client acceptance tests (issue #37) — recorded fixtures, no live calls."""
+"""Feed client acceptance tests (issues #37 and #38) — fixtures, no live calls."""
 
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
 import httpx
 import pytest
 
-from app.providers import greenhouse, jobs, lever
-from app.providers.jobs import FeedError, JobPosting
+from app.providers import (
+    ashby,
+    greenhouse,
+    jobs,
+    lever,
+    personio,
+    recruitee,
+    smartrecruiters,
+    teamtailor,
+    workable,
+)
+from app.providers.jobs import FeedError, FeedResponse, JobPosting
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
+@contextmanager
 def _fake_transport(payload: bytes | str, status: int = 200) -> Iterator[None]:
     def handler(*args: object, **kwargs: object) -> httpx.Response:
         return httpx.Response(status, content=payload, request=httpx.Request("GET", "https://x"))
@@ -25,13 +37,15 @@ def _fake_transport(payload: bytes | str, status: int = 200) -> Iterator[None]:
 @pytest.fixture
 def greenhouse_feed() -> Iterator[None]:
     payload = (FIXTURES / "greenhouse_board.json").read_text()
-    yield from _fake_transport(payload)
+    with _fake_transport(payload):
+        yield
 
 
 @pytest.fixture
 def lever_feed() -> Iterator[None]:
     payload = (FIXTURES / "lever_board.json").read_text()
-    yield from _fake_transport(payload)
+    with _fake_transport(payload):
+        yield
 
 
 def test_greenhouse_normalises_all_postings(greenhouse_feed) -> None:
@@ -118,3 +132,157 @@ def test_per_host_throttle_sleeps_between_requests(monkeypatch: pytest.MonkeyPat
         jobs.fetch_json("https://boards-api.greenhouse.io/v1/boards/acme/jobs")
         jobs.fetch_json("https://boards-api.greenhouse.io/v1/boards/acme/jobs")
     assert any(wait > 0 for wait in sleeps)
+
+
+EXTENDED_CLIENTS = [
+    pytest.param(
+        ashby.fetch_ashby,
+        "ashby_board.json",
+        "https://api.ashbyhq.com/posting-api/job-list/acme",
+        {
+            "title": "Backend Engineer",
+            "description_format": "html",
+            "location": "London, UK",
+            "department": "Engineering",
+        },
+        id="ashby",
+    ),
+    pytest.param(
+        workable.fetch_workable,
+        "workable_board.json",
+        "https://apply.workable.com/api/v1/widget/accounts/acme?details=true",
+        {
+            "title": "Platform Engineer",
+            "description_format": "html",
+            "location": "Berlin, Germany",
+            "department": "Engineering",
+        },
+        id="workable",
+    ),
+    pytest.param(
+        recruitee.fetch_recruitee,
+        "recruitee_board.json",
+        "https://acme.recruitee.com/api/offers/",
+        {
+            "title": "API Engineer",
+            "description_format": "html",
+            "location": "Lagos, Nigeria",
+            "department": "Engineering",
+        },
+        id="recruitee",
+    ),
+    pytest.param(
+        personio.fetch_personio,
+        "personio_board.xml",
+        "https://acme.jobs.personio.de/xml",
+        {
+            "title": "Python Engineer",
+            "description_format": "html",
+            "location": "Berlin",
+            "department": "Engineering",
+        },
+        id="personio",
+    ),
+    pytest.param(
+        teamtailor.fetch_teamtailor,
+        "teamtailor_board.json",
+        "https://acme.teamtailor.com/jobs.json",
+        {
+            "title": "Frontend Engineer",
+            "description_format": "html",
+            "location": "Stockholm",
+            "department": "Engineering",
+        },
+        id="teamtailor",
+    ),
+    pytest.param(
+        smartrecruiters.fetch_smartrecruiters,
+        "smartrecruiters_board.json",
+        "https://api.smartrecruiters.com/v1/companies/acme/postings",
+        {
+            "title": "ML Engineer",
+            "description_format": "html",
+            "location": "Paris, France",
+            "department": "AI",
+        },
+        id="smartrecruiters",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("fetcher", "fixture", "endpoint", "expected"),
+    EXTENDED_CLIENTS,
+)
+def test_extended_provider_normalises_fixture(
+    fetcher: Callable[[str, str], FeedResponse],
+    fixture: str,
+    endpoint: str,
+    expected: dict[str, object],
+) -> None:
+    payload = (FIXTURES / fixture).read_text()
+    with _fake_transport(payload):
+        response = fetcher(endpoint, "Acme")
+    assert len(response.postings) == 2
+    assert response.feed_endpoint == endpoint
+    assert response.fetched_at.tzinfo is not None
+    for posting in response.postings:
+        assert isinstance(posting, JobPosting)
+        assert posting.employer_name == "Acme"
+        assert posting.title
+        assert posting.source_url.startswith("https://")
+        assert posting.external_id
+        assert posting.description
+        assert posting.published_at is not None and posting.published_at.year == 2026
+    first = response.postings[0]
+    for key, value in expected.items():
+        assert getattr(first, key) == value
+
+
+def test_extended_providers_keep_alternate_description_formats() -> None:
+    cases = [
+        (
+            ashby.fetch_ashby,
+            "ashby_board.json",
+            "https://api.ashbyhq.com/posting-api/job-list/acme",
+            "text",
+        ),
+        (
+            personio.fetch_personio,
+            "personio_board.xml",
+            "https://acme.jobs.personio.de/xml",
+            "text",
+        ),
+        (
+            smartrecruiters.fetch_smartrecruiters,
+            "smartrecruiters_board.json",
+            "https://api.smartrecruiters.com/v1/companies/acme/postings",
+            "text",
+        ),
+    ]
+    for fetcher, fixture, endpoint, description_format in cases:
+        payload = (FIXTURES / fixture).read_text()
+        with _fake_transport(payload):
+            response = fetcher(endpoint, "Acme")
+        assert response.postings[1].description_format == description_format
+
+
+def test_personio_invalid_xml_raises_feed_error() -> None:
+    with _fake_transport("not xml"):
+        with pytest.raises(FeedError):
+            personio.fetch_personio("https://acme.jobs.personio.de/xml", "Acme")
+
+
+def test_supported_provider_registry_is_complete() -> None:
+    from app.services.discovery import PROVIDER_FETCHERS
+
+    assert set(PROVIDER_FETCHERS) == {
+        "ASHBY",
+        "GREENHOUSE",
+        "LEVER",
+        "PERSONIO",
+        "RECRUITEE",
+        "SMARTRECRUITERS",
+        "TEAMTAILOR",
+        "WORKABLE",
+    }

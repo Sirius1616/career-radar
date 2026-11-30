@@ -59,11 +59,8 @@ def _throttle(host: str) -> None:
         _last_request_at[host] = time.monotonic()
 
 
-def fetch_json(feed_endpoint: str) -> Any:
-    """GET a public feed endpoint with per-host throttling and backoff.
-
-    Raises FeedError (never httpx exceptions) so callers can retry safely.
-    """
+def _fetch_response(feed_endpoint: str) -> httpx.Response:
+    """GET a public feed endpoint with per-host throttling and backoff."""
     host = httpx.URL(feed_endpoint).host or "unknown"
     for attempt in range(MAX_ATTEMPTS):
         _throttle(host)
@@ -87,8 +84,38 @@ def fetch_json(feed_endpoint: str) -> Any:
             continue
         if response.status_code != 200:
             raise FeedError(f"Feed returned HTTP {response.status_code}: {feed_endpoint}")
-        return response.json()
+        return response
     raise FeedError(f"Feed retries exhausted: {feed_endpoint}")
+
+
+def fetch_json(feed_endpoint: str) -> Any:
+    """GET and decode a JSON feed. Raises FeedError on any transport failure."""
+    try:
+        return _fetch_response(feed_endpoint).json()
+    except ValueError as exc:
+        raise FeedError(f"Feed returned invalid JSON: {feed_endpoint}") from exc
+
+
+def fetch_text(feed_endpoint: str) -> str:
+    """GET and decode a text/XML feed. Raises FeedError on transport failure."""
+    return _fetch_response(feed_endpoint).text
+
+
+def as_text(value: Any) -> str:
+    return "" if value is None else str(value).strip()
+
+
+def optional_text(value: Any) -> str | None:
+    return as_text(value) or None
+
+
+def nested_value(value: Any, *keys: str) -> Any:
+    current = value
+    for key in keys:
+        if not isinstance(current, dict):
+            return None
+        current = current.get(key)
+    return current
 
 
 def now_utc() -> datetime:

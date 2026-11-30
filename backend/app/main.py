@@ -6,12 +6,14 @@ from sqlalchemy import create_engine, text
 
 from app.config import Settings, get_settings
 from app.logging import configure_logging
+from app.middleware.security import SecurityMiddleware
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
     app = FastAPI(title="Career Radar", version="0.1.0")
+    app.add_middleware(SecurityMiddleware)
 
     from app.api import api_router
 
