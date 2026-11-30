@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     scheduler_admin_emails: str = ""
     scheduler_submission_transport: str | None = None
     max_request_body_bytes: int = 1_000_000
+    cv_upload_dir: str = "/var/lib/career-radar/cv-uploads"
+    max_cv_upload_bytes: int = 5_000_000
     rate_limit_enabled: bool = True
     rate_limit_window_seconds: int = 60
     rate_limit_global_per_minute: int = 600

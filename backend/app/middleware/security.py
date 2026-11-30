@@ -5,7 +5,7 @@ import logging
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.db import session_scope
 from app.services import rate_limit
 from app.services.audit import SecurityEventType, record_security_event
@@ -18,6 +18,12 @@ def _client_host(scope: Scope) -> str:
     if client and client[0]:
         return str(client[0])
     return "unknown"
+
+
+def _body_limit_for(path: str, settings: Settings) -> int:
+    if path == "/cv/documents" or path.startswith("/cv/documents/"):
+        return settings.max_cv_upload_bytes + 1_000_000
+    return settings.max_request_body_bytes
 
 
 def _limit_for(method: str, path: str) -> tuple[str, int] | None:
@@ -43,6 +49,7 @@ class SecurityMiddleware:
             return
 
         settings = get_settings()
+        body_limit = _body_limit_for(str(scope.get("path", "/")), settings)
         headers = {key.lower(): value for key, value in scope.get("headers", [])}
         content_length = headers.get(b"content-length")
         if content_length is not None:
@@ -50,7 +57,7 @@ class SecurityMiddleware:
                 declared = int(content_length)
             except ValueError:
                 declared = 0
-            if declared > settings.max_request_body_bytes:
+            if declared > body_limit:
                 await self._error(scope, send, 413, "Request body too large")
                 return
 
@@ -60,7 +67,7 @@ class SecurityMiddleware:
             if message["type"] == "http.disconnect":
                 return
             body.extend(message.get("body", b""))
-            if len(body) > settings.max_request_body_bytes:
+            if len(body) > body_limit:
                 await self._error(scope, send, 413, "Request body too large")
                 return
             if not message.get("more_body", False):

@@ -14,7 +14,9 @@ ENV PATH=/app/.venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 RUN groupadd --gid 10001 appuser \
-    && useradd --uid 10001 --gid appuser --create-home appuser
+    && useradd --uid 10001 --gid appuser --create-home appuser \
+    && mkdir -p /var/lib/career-radar/cv-uploads \
+    && chown -R appuser:appuser /var/lib/career-radar
 COPY --from=builder /app/.venv /app/.venv
 COPY pyproject.toml alembic.ini ./
 COPY app ./app

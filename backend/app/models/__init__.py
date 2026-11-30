@@ -9,6 +9,7 @@ from app.models.application import (  # noqa: F401
     SubmissionAuthorization,
 )
 from app.models.cv_document import CvDocument  # noqa: F401
+from app.models.cv_upload import UploadedCvDocument  # noqa: F401
 from app.models.employer import Employer  # noqa: F401
 from app.models.job import Job  # noqa: F401
 from app.models.matching import JobMatch  # noqa: F401
