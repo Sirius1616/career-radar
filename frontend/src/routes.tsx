@@ -4,6 +4,7 @@ import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import DashboardLayout from "./pages/DashboardLayout";
 import PreferencesPage from "./pages/PreferencesPage";
+import OverviewPage from "./pages/OverviewPage";
 
 function RequireAuth() {
   return getToken() ? <Outlet /> : <Navigate to="/login" replace />;
@@ -36,7 +37,7 @@ export default function AppRoutes() {
       />
       <Route element={<RequireAuth />}>
         <Route element={<DashboardLayout />}>
-          <Route index element={<Placeholder title="Overview" />} />
+          <Route index element={<OverviewPage />} />
           <Route path="profile" element={<Placeholder title="Profile" />} />
           <Route path="preferences" element={<PreferencesPage />} />
           <Route path="jobs" element={<Placeholder title="Jobs" />} />
