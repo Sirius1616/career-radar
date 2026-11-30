@@ -182,6 +182,44 @@ def test_compare_returns_requested_jobs_and_rejects_invalid_input(app) -> None:
     assert duplicates.status_code == 422
 
 
+def test_job_list_filters_status_score_and_sponsorship(app) -> None:
+    user_id, job_ids = _seed("filters@example.com", 2)
+    first, second = job_ids
+    app.post(f"/jobs/{first}/save", headers=_headers(user_id))
+    app.patch(
+        f"/jobs/{first}/status",
+        headers=_headers(user_id),
+        json={"status": "interesting"},
+    )
+    app.post(f"/jobs/{first}/match", headers=_headers(user_id))
+    app.post(f"/jobs/{second}/match", headers=_headers(user_id))
+
+    all_jobs = app.get("/jobs", headers=_headers(user_id)).json()
+    assert len(all_jobs) == 2
+
+    interesting = app.get(
+        "/jobs", headers=_headers(user_id), params={"status": "interesting"}
+    ).json()
+    assert [item["job_id"] for item in interesting] == [first]
+
+    sponsored = app.get(
+        "/jobs",
+        headers=_headers(user_id),
+        params={"sponsorship_class": "explicitly_available"},
+    ).json()
+    assert [item["job_id"] for item in sponsored] == [first]
+
+    too_high = app.get(
+        "/jobs", headers=_headers(user_id), params={"min_match_score": 101}
+    )
+    assert too_high.status_code == 422
+
+    high_score = app.get(
+        "/jobs", headers=_headers(user_id), params={"min_match_score": 1}
+    ).json()
+    assert len(high_score) == 2
+
+
 def test_saved_job_routes_require_ownership(app) -> None:
     _, ids = _seed("owner@example.com", 1)
     job_id = ids[0]

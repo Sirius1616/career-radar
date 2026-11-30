@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal, cast
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -72,6 +72,20 @@ class JobDetailOut(BaseModel):
 
 class ComparisonOut(BaseModel):
     jobs: list[JobDetailOut]
+
+
+class JobSummaryOut(BaseModel):
+    job_id: uuid.UUID
+    title: str
+    employer_name: str
+    source_url: str
+    location: str | None
+    job_status: str
+    saved_status: SavedStatus | None
+    application_status: ApplicationStatus | None
+    score: int | None
+    has_disqualifier: bool
+    sponsorship_class: str | None
 
 
 def _owned_job(session: Session, job_id: uuid.UUID, user_id: uuid.UUID) -> Job:
@@ -171,6 +185,61 @@ def list_saved_jobs(user: User = Depends(get_current_user)) -> list[SavedJobOut]
             .order_by(SavedJob.saved_at.desc())
         ).all()
         return [_saved_out(row) for row in rows]
+
+
+@router.get("/jobs", response_model=list[JobSummaryOut])
+def list_jobs(
+    status: SavedStatus | None = None,
+    min_match_score: int | None = Query(default=None, ge=0, le=100),
+    sponsorship_class: str | None = None,
+    user: User = Depends(get_current_user),
+) -> list[JobSummaryOut]:
+    with session_scope() as session:
+        jobs = session.scalars(
+            select(Job).where(Job.created_by == user.id).order_by(Job.last_seen_at.desc())
+        ).all()
+        result: list[JobSummaryOut] = []
+        for job in jobs:
+            saved = session.scalar(
+                select(SavedJob).where(
+                    SavedJob.user_id == user.id, SavedJob.job_id == job.id
+                )
+            )
+            match = session.scalar(select(JobMatch).where(JobMatch.job_id == job.id))
+            sponsor = session.scalar(
+                select(SponsorshipClassification).where(
+                    SponsorshipClassification.job_id == job.id
+                )
+            )
+            if status is not None and (saved is None or saved.status != status):
+                continue
+            if min_match_score is not None and (
+                match is None or match.score < min_match_score
+            ):
+                continue
+            if sponsorship_class is not None and (
+                sponsor is None or sponsor.classification != sponsorship_class
+            ):
+                continue
+            employer = session.get(Employer, job.employer_id)
+            result.append(
+                JobSummaryOut(
+                    job_id=job.id,
+                    title=job.title,
+                    employer_name=employer.name if employer else "",
+                    source_url=job.source_url,
+                    location=job.location,
+                    job_status=job.status,
+                    saved_status=cast(SavedStatus, saved.status) if saved else None,
+                    application_status=(
+                        cast(ApplicationStatus, saved.application_status) if saved else None
+                    ),
+                    score=match.score if match else None,
+                    has_disqualifier=match.has_disqualifier if match else False,
+                    sponsorship_class=sponsor.classification if sponsor else None,
+                )
+            )
+        return result
 
 
 @router.patch("/jobs/{job_id}/status", response_model=SavedJobOut)
